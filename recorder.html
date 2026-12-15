@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Record</title>
+<style>
+  body{margin:0;padding:20px;font-family:system-ui,Arial,sans-serif;background:#f1f4f8;color:#17202a;text-align:center}
+  button{width:100%;border:0;border-radius:12px;padding:18px;margin-top:14px;font-size:20px;font-weight:700;background:#e3e9f0}
+  #rec{background:#c0392b;color:#fff;font-size:26px;padding:40px 18px}
+  #send{background:#1b8a4b;color:#fff}
+  #time{font-size:52px;font-weight:800;margin:20px 0 0}
+  audio{width:100%;margin-top:14px}
+  [hidden]{display:none}
+</style>
+</head>
+<body>
+<h2>🎙️ Voice Message</h2>
+<div id="time">0:00</div>
+<button id="rec">🎙️ RECORD SHURU</button>
+<audio id="play" controls hidden></audio>
+<button id="send" hidden>✔ YE VOICE JODO</button>
+<button id="cancel">Wapas jao</button>
+<p id="note"></p>
+
+<script>
+var $ = function (id) { return document.getElementById(id); };
+var target = decodeURIComponent(location.hash.slice(1));
+var recorder = null, chunks = [], result = '', secs = 0, timer = null, asking = false;
+var MAX_SECS = 300;
+
+function note(t) { $('note').textContent = t; }
+function showTime() { $('time').textContent = Math.floor(secs / 60) + ':' + ('0' + secs % 60).slice(-2); }
+
+$('rec').onclick = function () {
+  if (recorder && recorder.state === 'recording') return recorder.stop();
+  if (asking) return;
+  asking = true;
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+    asking = false;
+    chunks = [];
+    recorder = new MediaRecorder(stream, { audioBitsPerSecond: 32000 });
+    recorder.ondataavailable = function (e) { chunks.push(e.data); };
+    recorder.onstop = function () {
+      clearInterval(timer);
+      stream.getTracks().forEach(function (t) { t.stop(); });
+      var r = new FileReader();
+      r.onload = function () {
+        result = r.result;
+        $('play').src = result;
+        $('play').hidden = $('send').hidden = false;
+        $('rec').textContent = '🔁 DUBARA RECORD';
+      };
+      r.readAsDataURL(new Blob(chunks, { type: recorder.mimeType }));
+    };
+    recorder.start();
+    secs = 0; showTime();
+    timer = setInterval(function () {
+      secs++; showTime();
+      if (secs >= MAX_SECS) recorder.stop();
+    }, 1000);
+    $('play').hidden = $('send').hidden = true;
+    $('rec').textContent = '⏹️ BAND KARO';
+    note('Bolo... ho jaye to BAND KARO dabao');
+  }).catch(function () {
+    asking = false;
+    note('Mic ki permission nahi mili. Browser me mic Allow karo.');
+  });
+};
+$('send').onclick = function () {
+  if (!window.opener || !/\.googleusercontent\.com$/.test(target)) {
+    return note('App se connection nahi mila. Ye page band karke app me dubara RECORD dabao.');
+  }
+  window.opener.postMessage({ type: 'voice', data: result }, target);
+};
+window.addEventListener('message', function (e) {
+  if (e.origin === target && e.data === 'voice-ok') window.close();
+});
+$('cancel').onclick = function () { window.close(); };
+</script>
+</body>
+</html>
